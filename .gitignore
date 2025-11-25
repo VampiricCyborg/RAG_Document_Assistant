@@ -1,0 +1,22 @@
+# Environment & Secrets
+.env
+.venv/
+__pycache__/
+
+# App-generated files
+uploads/
+data/vector_store/
+
+# Python cache
+*.pyc
+*.pyo
+*.pyd
+
+# IDE / Editor files
+.vscode/
+.idea/
+
+temp.py
+textloader.py
+defdocument.py
+.python-version
