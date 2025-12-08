@@ -5,6 +5,11 @@ from fastapi import UploadFile, File
 from chatbot import build_rag_pipeline
 from chatbot import load_any_document, chunk_single_doc, embed_chunks
 import os
+from agent import agent
+
+from tools.retrieval_tool import retrieve_docs
+import tools.retrieval_tool as retrieval_module
+
 
 rag_chain = None  # will be loaded once rag_chain = None
 vectorstore = None
@@ -15,13 +20,17 @@ prompt = None
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    global rag_chain, vectorstore, embedding_manager, llm, prompt
-    print("🚀 Loading Files!")
-    rag_chain, vectorstore, embedding_manager, llm, prompt = build_rag_pipeline()
-    print("✅ RAG pipeline loaded successfully.")
-    yield
-    print("🛑 API shutting down...")
+    global vectorstore, embedding_manager
 
+    print("🚀 Loading RAG pipeline...")
+    rag_chain, vectorstore, embedding_manager, llm, prompt = build_rag_pipeline()
+    print("✅ RAG pipeline ready")
+
+    # Inject objects into tool module
+    retrieval_module.vectorstore = vectorstore
+    retrieval_module.embedding_manager = embedding_manager
+
+    yield
 
 app = FastAPI(lifespan=lifespan)
 
@@ -53,8 +62,8 @@ def format_docs_with_metadata(retrieved):
 def home():
     return {"message": "RAG API is running!"}
 
-
-#ask question endpoint
+#without strands agent
+"""#ask question endpoint
 @app.post("/ask")
 async def ask_question(req: QuestionRequest):
      # 1. Retrieve documents for citations
@@ -71,8 +80,46 @@ async def ask_question(req: QuestionRequest):
         "question": req.question,
         "answer": answer,
         "sources_used": context
-    }
+    }"""
 
+@app.post("/ask")
+async def ask_question(req: QuestionRequest):
+    try:
+        result = agent(req.question)
+
+        message = result["message"]["content"][0]["text"] if isinstance(result, dict) else str(result)
+
+        # Detect tool usage
+        tool_used = False
+        tool_query = None
+        passages_count = 0
+
+        metrics = result.get("metrics", {}).get("tool_metrics", {}) if isinstance(result, dict) else {}
+        retrieve_tool_data = metrics.get("retrieve_docs")
+
+        if retrieve_tool_data:
+            tool_used = True
+            tool_input = retrieve_tool_data.get("tool", {}).get("input", {})
+            tool_query = tool_input.get("query", None)
+            passages_count = retrieve_tool_data.get("call_count", 0)
+
+        source_type = "RAG (Vector DB)" if tool_used else "LLM Only"
+
+        return {
+            "question": req.question,
+            "answer": message,
+            "source_type": source_type,
+            "rag_details": {
+                "tool_used": tool_used,
+                "query_to_vector_db": tool_query,
+                "passages_used": passages_count
+            }
+        }
+
+    except Exception as e:
+        return {"error": str(e)}
+
+    
 
 #upload document endpoint
 @app.post("/upload")
