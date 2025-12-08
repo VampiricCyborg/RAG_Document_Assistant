@@ -144,8 +144,4 @@ Response includes:
 ## 👤 Author
 
 **Madhav M S**  
-AI & Software Engineering Intern
-
 ---
-
-💡 If this project helped you or inspired you, consider ⭐ starring the repository!
